@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://telegram.org; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; connect-src 'self'">
+<meta name="description" content="Карта лагерей «Последнего лагеря»: найди себя по нику, свой район и день в серии.">
+<title>Карта лагерей · Штаб лагерей</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="app">
+  <div class="tg" id="fakebar"><div class="ava"></div><b>Штаб лагерей</b><span>карта</span></div>
+  <h1>Карта лагерей</h1>
+  <p class="sub" id="sub">Загружаю жителей…</p>
+
+  <div class="battle">
+    <h2 id="battleTitle">Битва лагерей</h2>
+    <div id="battle"></div>
+  </div>
+
+  <div class="search">
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#9ba1a6" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5 21 21"/></svg>
+    <input id="q" type="search" placeholder="Твой ник, например Romzik" autocomplete="off" aria-label="Поиск по нику">
+  </div>
+  <div class="hits" id="hits"></div>
+  <div id="card"></div>
+
+  <div class="week" id="week"></div>
+  <p class="duty" id="duty"></p>
+
+  <div class="tabs" id="tabs"></div>
+  <div class="map"><svg id="map" viewBox="0 0 360 300" role="img" aria-label="Схема лагеря с пятью районами"></svg></div>
+  <div class="panel" id="panel"></div>
+
+  <p class="note">Ники вписаны в файл жителей вручную. Нет тебя на карте? Напиши ник и лагерь в комментариях под серией.</p>
+</div>
+<script src="app.js"></script>
+</body>
+</html>
