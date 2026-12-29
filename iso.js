@@ -622,7 +622,7 @@
     if (zoomK && focusA > .02) {
       const d = A.DIST.find(x => x.k === zoomK), n = people.filter(q => q.d.k === zoomK).length, isDuty = zoomK === dutyK;
       ctx.globalAlpha = Math.min(1, focusA * 1.4);
-      const lb = chip(W / 2, 52, A.dname(st.camp, d), { font: `${fs + 2}px "Russo One", sans-serif`, bg: 'rgba(14,18,26,.9)', border: isDuty ? YELLOW : rgba(col, .95), fg: '#fff', icon: zoomK, ic: isDuty ? YELLOW : shade(col, .35), badge: `звено 1 · ${n}/${A.MAX_SEATS}`, bfont: `600 ${fs - 1}px Rubik, sans-serif`, bbg: isDuty ? YELLOW : col, bfg: isDuty ? '#111' : '#fff', pad: 10 });
+      const lb = chip(W / 2, W < 560 ? 96 : 52, A.dname(st.camp, d), { font: `${fs + 2}px "Russo One", sans-serif`, bg: 'rgba(14,18,26,.9)', border: isDuty ? YELLOW : rgba(col, .95), fg: '#fff', icon: zoomK, ic: isDuty ? YELLOW : shade(col, .35), badge: `звено 1 · ${n}/${A.MAX_SEATS}`, bfont: `600 ${fs - 1}px Rubik, sans-serif`, bbg: isDuty ? YELLOW : col, bfg: isDuty ? '#111' : '#fff', pad: 10 });
       placed.push(lb.r); lb.draw(); ctx.globalAlpha = 1;
     }
 
