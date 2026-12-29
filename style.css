@@ -68,3 +68,12 @@ h1{font:400 30px/1.05 'Russo One',sans-serif;margin:18px 0 4px}
 .note{font-size:13px;color:var(--mute);margin:14px 0 0}
 .miss{background:var(--panel);border-radius:14px;padding:14px;margin-bottom:12px;font-size:15px}
 button:focus-visible,input:focus-visible{outline:2px solid var(--hi);outline-offset:2px}
+.stage{position:relative;background:#0b0f16;border-radius:16px;overflow:hidden;margin-bottom:12px;touch-action:manipulation}
+.stage canvas{display:block;width:100%;aspect-ratio:1/.86;cursor:pointer}
+.stage .all{position:absolute;left:10px;top:10px;font:500 14px Rubik,sans-serif;color:#fff;background:rgba(17,19,21,.82);border:1px solid #3a4048;border-radius:20px;padding:8px 14px;min-height:40px;cursor:pointer}
+.stage .hint{position:absolute;left:0;right:0;bottom:8px;margin:0;text-align:center;font-size:13px;color:#c9cdd2;pointer-events:none;text-shadow:0 1px 3px #000}
+.stage{box-shadow:inset 0 0 0 1px #1f2630}
+.stage .all{backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
+.stage .nav{position:absolute;top:50%;transform:translateY(-50%);width:44px;height:44px;border-radius:50%;border:1px solid #3a4048;background:rgba(17,19,21,.78);color:#fff;font:400 26px/1 Rubik,sans-serif;cursor:pointer;backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
+.stage .prev{left:8px}.stage .next{right:8px}
+.stage .nav[hidden],.stage .all[hidden]{display:none}

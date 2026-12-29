@@ -7,6 +7,7 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://telegram.org; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; connect-src 'self'">
 <meta name="description" content="Карта лагерей «Последнего лагеря»: найди себя по нику, свой район и день в серии.">
 <title>Карта лагерей · Штаб лагерей</title>
+<meta name="claude:search" content="Объёмная карта лагерей сериала «Последний лагерь» для Telegram: три лагеря Север, Юг и Плотина в виде сверху под углом, с кострами, дозорными и жителями. Нажми на район, чтобы увидеть звено и ники над головами, или найди себя по нику и получи паспорт выжившего. Похоже на карту базы в стратегии.">
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
 <link rel="stylesheet" href="style.css">
 </head>
@@ -32,11 +33,18 @@
   <p class="duty" id="duty"></p>
 
   <div class="tabs" id="tabs"></div>
-  <div class="map"><svg id="map" viewBox="0 0 360 300" role="img" aria-label="Схема лагеря с пятью районами"></svg></div>
+  <div class="stage" id="stage">
+    <canvas id="map" role="img" aria-label="Объёмная карта лагеря: пять районов, костры, дозорные и жители"></canvas>
+    <button class="all" id="all" hidden>Весь лагерь</button>
+    <button class="nav prev" id="prev" hidden aria-label="Предыдущий район">‹</button>
+    <button class="nav next" id="next" hidden aria-label="Следующий район">›</button>
+    <p class="hint" id="hint">Нажми на район, чтобы увидеть звено и ники</p>
+  </div>
   <div class="panel" id="panel"></div>
 
   <p class="note">Ники вписаны в файл жителей вручную. Нет тебя на карте? Напиши ник и лагерь в комментариях под серией.</p>
 </div>
+<script src="iso.js"></script>
 <script src="app.js"></script>
 </body>
 </html>
