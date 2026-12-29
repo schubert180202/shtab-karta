@@ -50,7 +50,8 @@
     7: 'Сводка мира и Битва лагерей: облёт всего лагеря и счёт'
   };
   const BOX = { СТ: [20, 14, 320, 62], МС: [20, 92, 155, 94], ЛЗ: [185, 92, 155, 94], КС: [20, 198, 155, 88], РЗ: [185, 198, 155, 88] };
-  const MAX_SEATS = 10;
+  const MAX_SEATS = 10;  /* мест в звене */
+  const MAX_SQUADS = 5;  /* звеньев в районе */
 
   const $ = id => document.getElementById(id);
   const esc = s => String(s).replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
@@ -62,7 +63,7 @@
   let CAMPS = {}, PEOPLE = {}, ALL = [];
   const st = { camp: 'N', dist: null, day: todayIdx, me: null };
   const dname = (c, d) => (c === 'P' && d.pn ? d.pn : d.n);
-  const addr = p => `${CAMPS[p.c].pre}-${p.d.k}-1-${pad(p.place)}`;
+  const addr = p => `${CAMPS[p.c].pre}-${p.d.k}-${p.sq}-${pad(p.place)}`;
   const plural = (n, a, b, c) => { const m = n % 10, h = n % 100; return m === 1 && h !== 11 ? a : (m >= 2 && m <= 4 && (h < 12 || h > 14) ? b : c); };
 
   /* ---------- Загрузка жителей ---------- */
@@ -82,9 +83,9 @@
     PEOPLE = data.people || {};
     ALL = [];
     for (const c in CAMPS) for (const d of DIST) {
-      ((PEOPLE[c] || {})[d.k] || []).slice(0, MAX_SEATS).forEach((nick, i) => {
+      ((PEOPLE[c] || {})[d.k] || []).slice(0, MAX_SEATS * MAX_SQUADS).forEach((nick, i) => {
         nick = String(nick).trim();
-        if (nick) ALL.push({ nick, c, d, place: i + 1 });
+        if (nick) ALL.push({ nick, c, d, sq: Math.floor(i / MAX_SEATS) + 1, place: i % MAX_SEATS + 1 });
       });
     }
     const w = data.week || {};
@@ -142,6 +143,8 @@
     }[k];
   }
   const countIn = (c, k) => ALL.filter(p => p.c === c && p.d.k === k).length;
+  const squadsIn = (c, k) => Math.max(1, ...ALL.filter(p => p.c === c && p.d.k === k).map(p => p.sq));
+  const zoneCount = (c, k) => { const n = countIn(c, k), z = squadsIn(c, k); return z > 1 ? `${n} · ${z} ${plural(z, 'звено', 'звена', 'звеньев')}` : `${n} из ${MAX_SEATS}`; };
   function map() {
     const c = CAMPS[st.camp], dd = dutyDist(st.day);
     let s = `<defs><pattern id="logs" width="8" height="8" patternUnits="userSpaceOnUse"><rect width="8" height="8" fill="#3a2f24"/><path d="M0 0h8" stroke="#2a221a" stroke-width="2"/></pattern></defs>`;
@@ -150,11 +153,11 @@
     s += DIST.map(d => {
       const [x, y, w, h] = BOX[d.k], n = countIn(st.camp, d.k), today = dd && dd.k === d.k, sel = st.dist === d.k;
       const meHere = st.me && st.me.c === st.camp && st.me.d.k === d.k;
-      return `<g class="zone ${today ? 'today' : ''} ${sel ? 'sel' : ''}" data-z="${d.k}" tabindex="0" role="button" aria-label="${esc(dname(st.camp, d))}, ${n} из ${MAX_SEATS}">
+      return `<g class="zone ${today ? 'today' : ''} ${sel ? 'sel' : ''}" data-z="${d.k}" tabindex="0" role="button" aria-label="${esc(dname(st.camp, d))}, ${n ? zoneCount(st.camp, d.k) : 'пусто'}">
         <rect class="z" x="${x}" y="${y}" width="${w}" height="${h}" rx="12" fill="${c.col}" fill-opacity="${sel || today ? .55 : .28}" stroke="${c.col}" stroke-opacity=".9"/>
         ${icon(d.k, x + w - 34, y + 10)}
         <text class="zl" x="${x + 12}" y="${y + 24}">${esc(dname(st.camp, d))}</text>
-        <text class="zc" x="${x + 12}" y="${y + 43}">${DAYS[d.day - 1].s} · ${n ? n + ' из ' + MAX_SEATS : (c.count == null ? 'ждёт жителей' : 'пока пусто')}</text>
+        <text class="zc" x="${x + 12}" y="${y + 43}">${DAYS[d.day - 1].s} · ${n ? zoneCount(st.camp, d.k) : (c.count == null ? 'ждёт жителей' : 'пока пусто')}</text>
         ${meHere ? `<circle cx="${x + w - 20}" cy="${y + h - 18}" r="9" fill="#ffd24a"/><text x="${x + w - 20}" y="${y + h - 14}" text-anchor="middle" style="font:700 11px Rubik,sans-serif;fill:#111">я</text>` : ''}
       </g>`;
     }).join('');
@@ -164,10 +167,14 @@
     const c = CAMPS[st.camp], d = DIST.find(x => x.k === (st.dist || 'СТ'));
     const list = ALL.filter(p => p.c === st.camp && p.d.k === d.k);
     const listed = ALL.filter(p => p.c === st.camp).length;
-    let seats = '';
-    for (let i = 1; i <= MAX_SEATS; i++) {
-      const p = list.find(x => x.place === i), me = p && st.me === p;
-      seats += p ? `<div class="seat ${me ? 'me' : ''}"><i>${pad(i)}</i>${esc(p.nick)}</div>` : `<div class="seat empty"><i>${pad(i)}</i>свободно</div>`;
+    let squads = '';
+    for (let z = 1; z <= squadsIn(st.camp, d.k); z++) {
+      let seats = '';
+      for (let i = 1; i <= MAX_SEATS; i++) {
+        const p = list.find(x => x.sq === z && x.place === i), me = p && st.me === p;
+        seats += p ? `<div class="seat ${me ? 'me' : ''}"><i>${pad(i)}</i>${esc(p.nick)}</div>` : `<div class="seat empty"><i>${pad(i)}</i>свободно</div>`;
+      }
+      squads += `<div class="zv" style="color:${c.col}">Звено ${z}</div><div class="seats">${seats}</div>`;
     }
     const day = DAYS[d.day - 1], every = ['среда', 'пятница', 'суббота'].includes(day.full) ? 'каждую' : 'каждый';
     let note = '';
@@ -175,7 +182,7 @@
     else if (c.count > listed) note = `<p class="note">На карте пока ${listed} из ${c.count}. Остальных добавим в следующих обновлениях.</p>`;
     $('panel').innerHTML = `<h3>${esc(dname(st.camp, d))}<span class="code" style="background:${c.col}">${esc(c.pre)}-${d.k} · ${day.s}</span></h3>
       <p class="what">${esc(d.what)} · в серии ${every} ${esc(day.acc)}</p>
-      <div class="zv" style="color:${c.col}">Звено 1</div><div class="seats">${seats}</div>${note}`;
+      ${squads}${note}`;
   }
   function card() {
     const p = st.me;
@@ -185,7 +192,7 @@
       <button class="x" id="close" aria-label="Закрыть карточку">×</button>
       <p class="t">Паспорт выжившего · ${esc(c.name)}</p>
       <div class="nick">${esc(p.nick)}</div>
-      <dl><dt>Адрес</dt><dd>${esc(addr(p))}</dd><dt>Район</dt><dd>${esc(dname(p.c, p.d))}, звено 1, место ${pad(p.place)}</dd><dt>Ранг</dt><dd>житель</dd></dl>
+      <dl><dt>Адрес</dt><dd>${esc(addr(p))}</dd><dt>Район</dt><dd>${esc(dname(p.c, p.d))}, звено ${p.sq}, место ${pad(p.place)}</dd><dt>Ранг</dt><dd>житель</dd></dl>
       <div class="big">${mine ? 'Сегодня твой день в серии' : 'Твой день в серии: ' + esc(day.full)}</div>
     </div>`;
     if (inTg && tg.HapticFeedback) { try { tg.HapticFeedback.notificationOccurred('success'); } catch (e) {} }
