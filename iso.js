@@ -359,10 +359,48 @@
   }
   const MAST = () => { const b = BOX.РЗ; return [b[2] - .55, b[1] + 1.8, PH + 44]; };
 
+  /* ---------- Звенья: раскладка района ----------
+     До 10 жителей район выглядит как раньше: костёр и круг из 10 мест.
+     Больше 10: район делится на клетки-звенья, в каждой домик, свой костерок и 10 мест. */
+  const ZCOL = { СТ: '#6b6f75', МС: '#6a5038', ЛЗ: '#c9cdc2', КС: '#5f4834', РЗ: '#4f5a48' };
+  let LAY = {}, layKey = '';
+  function pods(k, n) {
+    const b = BOX[k], pad = .12, x0 = b[0] + pad, y0 = b[1] + pad, w = b[2] - pad - x0, h = b[3] - pad - y0;
+    let best = null;
+    for (let c = 1; c <= n; c++) {
+      const r = Math.ceil(n / c), cw = w / c, ch = h / r, score = -Math.min(cw, ch) + (c * r - n) * .05 + Math.abs(Math.log(cw / ch)) * .3;
+      if (!best || score < best.score) best = { c, r, cw, ch, score };
+    }
+    const out = [];
+    for (let i = 0; i < n; i++) {
+      const col = i % best.c, row = Math.floor(i / best.c), e = .06;
+      const cx0 = x0 + col * best.cw + e, cy0 = y0 + row * best.ch + e, cx1 = cx0 + best.cw - 2 * e, cy1 = cy0 + best.ch - 2 * e;
+      const cw = cx1 - cx0, ch = cy1 - cy0, m = Math.min(cw, ch), hw = Math.min(1.3, m * .34);
+      const fx = (cx0 + cx1) / 2 + cw * .06, fy = (cy0 + cy1) / 2 + ch * .08, seats = [];
+      for (let j = 0; j < 10; j++) { const a = Math.PI / 4 + Math.PI * 2 * j / 10; seats.push([fx + Math.cos(a) * cw * .36, fy + Math.sin(a) * ch * .33]); }
+      out.push({ z: i + 1, cell: [cx0, cy0, cx1, cy1], hut: [cx0 + .05, cy0 + .05, cx0 + .05 + hw * 1.15, cy0 + .05 + hw], hs: Math.max(.45, Math.min(1.1, m / 2.2)), fire: [fx, fy], seats, sc: Math.max(.3, Math.min(1, m / 3.4)) });
+    }
+    return out;
+  }
+  function layout(camp, people) {
+    const cnt = {}; for (const k of ORDER) cnt[k] = 0;
+    for (const p of people) cnt[p.d.k] = Math.max(cnt[p.d.k], p.z || 1);
+    const key = camp + ORDER.map(k => cnt[k]).join(',');
+    if (key === layKey) return;
+    layKey = key; LAY = {};
+    for (const k of ORDER) {
+      const n = Math.max(1, cnt[k]);
+      LAY[k] = n === 1 ? [{ z: 1, cell: BOX[k], hut: null, hs: 1, fire: FIRE[k], seats: SEATS[k], sc: 1, classic: true }] : pods(k, n);
+    }
+  }
+  const classic = k => !!(LAY[k] && LAY[k][0].classic);
+  const podOf = (k, z) => (LAY[k] || [])[(z || 1) - 1];
+
   /* ---------- Подвижное: огонь, дым, человечки ---------- */
-  function fire(gx, gy, seed) {
-    const b = P(gx, gy, PH), s = S, f = still ? 1 : 0.86 + 0.14 * Math.sin(t * 9 + seed) * Math.sin(t * 5.3 + seed * 2);
-    for (let i = 0; i < 8; i++) { const a = i / 8 * 6.283; ell(b[0] + Math.cos(a) * 6.5 * s, b[1] + Math.sin(a) * 3 * s, 1.6 * s, 1.1 * s, i % 2 ? '#5d636b' : '#4a5058'); }
+  function fire(gx, gy, seed, sc) {
+    sc = sc || 1;
+    const b = P(gx, gy, PH), s = S * sc, f = still ? 1 : 0.86 + 0.14 * Math.sin(t * 9 + seed) * Math.sin(t * 5.3 + seed * 2);
+    if (s > .9) for (let i = 0; i < 8; i++) { const a = i / 8 * 6.283; ell(b[0] + Math.cos(a) * 6.5 * s, b[1] + Math.sin(a) * 3 * s, 1.6 * s, 1.1 * s, i % 2 ? '#5d636b' : '#4a5058'); }
     ell(b[0], b[1], 5.5 * s, 2.5 * s, '#1c1511');
     line([b[0] - 5 * s, b[1] + 1 * s], [b[0] + 5 * s, b[1] - 1.5 * s], '#6a4428', 2.2 * s);
     line([b[0] - 4.5 * s, b[1] - 1.8 * s], [b[0] + 4.5 * s, b[1] + 1.4 * s], '#57381f', 2.2 * s);
@@ -374,8 +412,8 @@
       ctx.bezierCurveTo(b[0] + sway * .5, b[1] - h * .7 * s * f, b[0] + w * 1.1 * s, b[1] - h * .5 * s * f, b[0] + w * s, b[1] - .5 * s);
       ctx.closePath(); ctx.fillStyle = g; ctx.fill();
     };
-    fl(5.2, 15, '#ff6a1f', 'rgba(200,40,10,0)'); fl(3.8, 11, '#ffab3a', 'rgba(255,90,20,.2)'); fl(2.1, 7, '#fff1b8', 'rgba(255,190,80,.4)');
-    if (!still) for (let i = 0; i < 7; i++) {
+    fl(5.2, 15, '#ff6a1f', 'rgba(200,40,10,0)'); fl(3.8, 11, '#ffab3a', 'rgba(255,90,20,.2)'); if (s > .6) fl(2.1, 7, '#fff1b8', 'rgba(255,190,80,.4)');
+    if (!still && s > .9) for (let i = 0; i < 7; i++) {
       const ph = (t * 0.55 + i / 7 + seed * 0.13) % 1;
       ctx.globalAlpha = (1 - ph) * .9; ctx.fillStyle = i % 2 ? '#ffd27a' : '#ff9c45';
       ctx.fillRect(b[0] + Math.sin(i * 2.4 + t * 1.3) * 5 * s * ph, b[1] - (10 + ph * 28) * s, 1.3 * s, 1.3 * s);
@@ -389,12 +427,26 @@
       ell(p[0] + Math.sin(ph * 4 + i) * 4 * S + ph * 10 * S, p[1] - ph * 34 * S, r, r * .85, `rgba(150,160,175,${(.16 * (1 - ph)).toFixed(3)})`);
     }
   }
+  /* Домик звена */
+  function hut(k, pd, col) {
+    const [x0, y0, x1, y1] = pd.hut, hs = pd.hs;
+    house(x0, y0, x1, y1, PH + 8 * hs, 4 * hs, ZCOL[k], shade(col, -.25), { win: [[(x0 + x1) / 2 + .12 * (x1 - x0), Math.max(.08, (x1 - x0) * .14)]] });
+  }
 
-  /* Человечек. o: col, v (вариант), walk (фаза шага), guard, small, me, fx (x костра на экране) */
+  /* Человечек. o: col, v (вариант), walk (фаза шага), guard, small, me, fx (x костра на экране), sc (масштаб звена) */
   function person(gx, gy, h, o) {
-    const b = P(gx, gy, h), s = S * (o.small ? .78 : 1), v = o.v || 0;
+    const b = P(gx, gy, h), s = S * (o.small ? .78 : 1) * (o.sc || 1), v = o.v || 0;
+    if (b[0] < -40 || b[0] > W + 40 || b[1] < -40 || b[1] > H + 60) return [b[0], b[1] - 17 * s];   /* вне экрана не рисуем */
+    if (s < 1.25) { /* издалека: простая фигурка, чтобы сотни жителей не тормозили */
+      ctx.fillStyle = 'rgba(0,0,0,.35)'; ctx.fillRect(b[0] - 2.5 * s, b[1] - .6 * s, 5 * s, 1.4 * s);
+      ctx.fillStyle = o.guard ? '#2f3a2c' : PANTS[v % 4]; ctx.fillRect(b[0] - 2 * s, b[1] - 5 * s, 4 * s, 5 * s);
+      ctx.fillStyle = o.col; ctx.fillRect(b[0] - 3 * s, b[1] - 11.5 * s, 6 * s, 7 * s);
+      ctx.fillStyle = SKIN[v % 4]; ctx.fillRect(b[0] - 2.4 * s, b[1] - 16.5 * s, 4.8 * s, 4.8 * s);
+      if (o.me) { ctx.strokeStyle = YELLOW; ctx.lineWidth = 2; ctx.strokeRect(b[0] - 5 * s - 1, b[1] - 18 * s - 1, 10 * s + 2, 19 * s + 2); }
+      return [b[0], b[1] - 17 * s];
+    }
     ell(b[0] + .8 * s, b[1] + .3 * s, 4.6 * s, 2 * s, 'rgba(0,0,0,.4)');
-    if (o.me) { ctx.strokeStyle = YELLOW; ctx.lineWidth = Math.max(2, 1.3 * S); ctx.beginPath(); ctx.ellipse(b[0], b[1], 7.5 * s, 3.4 * s, 0, 0, 7); ctx.stroke(); }
+    if (o.me) { ctx.strokeStyle = YELLOW; ctx.lineWidth = Math.max(2, 1.3 * s); ctx.beginPath(); ctx.ellipse(b[0], b[1], 7.5 * s, 3.4 * s, 0, 0, 7); ctx.stroke(); }
     const st = o.walk ? Math.sin(o.walk) : 0, bob = o.walk ? Math.abs(Math.cos(o.walk)) * .7 : (still ? 0 : Math.sin(t * 2 + v) * .25);
     const pants = o.guard ? '#2f3a2c' : PANTS[v % 4];
     rr(b[0] - 2 * s + st * .9 * s, b[1] - 5.4 * s, 1.7 * s, 4.6 * s, .7 * s, pants); rr(b[0] - 2.2 * s + st * 1.1 * s, b[1] - 1.4 * s, 2.1 * s, 1.5 * s, .6 * s, '#15181d');
@@ -429,8 +481,8 @@
     }
     return [b[0], hy - 3.4 * s];
   }
-  function ghost(gx, gy) {
-    const b = P(gx, gy, PH), s = S;
+  function ghost(gx, gy, sc) {
+    const b = P(gx, gy, PH), s = S * (sc || 1);
     ctx.setLineDash([2 * s, 2 * s]); ctx.strokeStyle = 'rgba(255,255,255,.25)'; ctx.lineWidth = 1;
     ctx.beginPath(); ctx.ellipse(b[0], b[1], 4.2 * s, 2 * s, 0, 0, 7); ctx.stroke(); ctx.setLineDash([]);
   }
@@ -459,20 +511,22 @@
     if (!isP) tower(12, 0, col);
     tower(0, 12, col);
     for (const k of ORDER) platform(k, col, isP);
-    for (const k of ORDER.slice().sort((a, b) => (BOX[a][0] + BOX[a][1]) - (BOX[b][0] + BOX[b][1]))) props(k, campK);
+    /* постройки района, если в нём одно звено; при нескольких звеньях место занимают домики звеньев */
+    for (const k of ORDER.slice().sort((a, b) => (BOX[a][0] + BOX[a][1]) - (BOX[b][0] + BOX[b][1]))) if (classic(k)) props(k, campK);
     ctx = layer.fg.getContext('2d'); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, layer.fg.width, layer.fg.height);
     palisade([12, 0], [12, 12], 8, '#4a3828', .78);
     palisade([0, 12], [12, 12], 8, '#5a4532', .78);
     tower(12, 12, col);
     trees(true, isP);
     ctx = keepCtx; P = Pcam; S = cam.s;
-    layer.camp = campK + col;
+    layer.camp = campK + col + layKey;
   }
   function blit(img) { ctx.drawImage(img, W / 2 + (X0 - cam.x) * cam.s, H / 2 + (Y0 - cam.y) * cam.s, WU * cam.s, HU * cam.s); }
 
   /* ---------- Подписи (поверх сцены, в пикселях экрана) ---------- */
   const clash = (a, list) => list.some(b => a.x < b.x + b.w + 3 && b.x < a.x + a.w + 3 && a.y < b.y + b.h + 3 && b.y < a.y + a.h + 3);
   const cut = (s, n) => (s.length > n ? s.slice(0, n - 1) + '…' : s);
+  const plural = (n, a, b, c) => { const m = n % 10, h = n % 100; return m === 1 && h !== 11 ? a : (m >= 2 && m <= 4 && (h < 12 || h > 14) ? b : c); };
   function chip(x, y, txt, o) {
     ctx.font = o.font;
     const fsz = parseInt(o.font.match(/(\d+)px/)[1], 10), pad = o.pad || 8, ic = o.icon && PATH[o.icon] ? fsz + 5 : 0;
@@ -503,6 +557,15 @@
     for (const p of pts.slice().reverse()) { while (up.length > 1 && cr(up[up.length - 2], up[up.length - 1], p) <= 0) up.pop(); up.push(p); }
     return lo.slice(0, -1).concat(up.slice(0, -1));
   }
+  /* Камера смотрит на: весь лагерь (zoomK = null), район (zoomZ = null) или одно звено */
+  let zoomZ = null, prevZ = null;
+  const atZveno = () => !!zoomK && (zoomZ != null || classic(zoomK));
+  function focusBox() {
+    const k = zoomK || prevK; if (!k) return null;
+    const z = zoomK ? zoomZ : prevZ;
+    if (z != null && !classic(k) && podOf(k, z)) return podOf(k, z).cell;
+    return BOX[k];
+  }
 
   /* ---------- Кадр ---------- */
   function frame() {
@@ -513,7 +576,8 @@
     if (!c) return;
     const col = c.col, isP = st.camp === 'P', duty = A.dutyDist(st.day), dutyK = duty && duty.k;
     const people = A.all().filter(p => p.c === st.camp);
-    if (layer.camp !== st.camp + col) buildLayers(st.camp, col);
+    layout(st.camp, people);
+    if (layer.camp !== st.camp + col + layKey) buildLayers(st.camp, col);
     P = Pcam; S = cam.s;
 
     if (isP) { /* вода за дамбой двигается, поэтому не в слое */
@@ -528,17 +592,17 @@
 
     /* свет: костры, фонари, факелы, огни дамбы, огонёк на мачте */
     lit(() => {
-      for (const k of ORDER) { const [fx, fy] = FIRE[k], p = Pcam(fx, fy, PH + 4), f = still ? 1 : .9 + .1 * Math.sin(t * 8 + fx); glow(p, 62 * S * f, 'rgba(255,130,45,.30)'); glow(p, 22 * S, 'rgba(255,190,110,.25)'); }
+      for (const k of ORDER) for (const pd of LAY[k]) { const [fx, fy] = pd.fire, p = Pcam(fx, fy, PH + 4 * pd.sc), f = still ? 1 : .9 + .1 * Math.sin(t * 8 + fx + fy); glow(p, 62 * S * f * pd.sc, 'rgba(255,130,45,.30)'); if (pd.sc > .5) glow(p, 22 * S * pd.sc, 'rgba(255,190,110,.25)'); }
       for (const [gx, gy] of LAMPS) glow(Pcam(gx, gy, PH + 10), 16 * S, isP ? 'rgba(170,215,255,.22)' : 'rgba(255,190,100,.22)');
       if (!isP) for (const gx of [4.75, 7.25]) { const f = still ? 1 : .8 + .2 * Math.sin(t * 11 + gx); glow(Pcam(gx, .1, WALL + 7), 22 * S * f, 'rgba(255,150,60,.35)'); }
       if (isP) for (let i = 0; i < 12; i++) { if (still || Math.sin(t * 1.6 + i * 1.7) > -0.7) glow(Pcam(-.75 + i * 1.25, -.7, 31), 9 * S, 'rgba(255,220,150,.5)'); }
-      if (still || Math.sin(t * 4) > 0) { const m = MAST(); glow(Pcam(m[0], m[1], m[2]), 14 * S, 'rgba(255,60,60,.6)'); }
+      if (classic('РЗ') && (still || Math.sin(t * 4) > 0)) { const m = MAST(); glow(Pcam(m[0], m[1], m[2]), 14 * S, 'rgba(255,60,60,.6)'); }
     });
     if (!isP) for (const gx of [4.75, 7.25]) { const p = Pcam(gx, .1, WALL + 6.5), f = still ? 1 : .85 + .15 * Math.sin(t * 13 + gx); ell(p[0], p[1] - 2 * S * f, 1.4 * S, 2.6 * S * f, '#ffb347'); ell(p[0], p[1] - 1.6 * S, .7 * S, 1.4 * S, '#fff0b0'); }
-    { const m = MAST(), p = Pcam(m[0], m[1], m[2]); ell(p[0], p[1], 1.6 * S, 1.6 * S, still || Math.sin(t * 4) > 0 ? '#ff5050' : '#5a2020'); }
-    if (!isP) { const mb = BOX.МС; smoke(Pcam(mb[0] + 1.55, mb[1] + .35, PH + 21)); }
+    if (classic('РЗ')) { const m = MAST(), p = Pcam(m[0], m[1], m[2]); ell(p[0], p[1], 1.6 * S, 1.6 * S, still || Math.sin(t * 4) > 0 ? '#ff5050' : '#5a2020'); }
+    if (!isP && classic('МС')) { const mb = BOX.МС; smoke(Pcam(mb[0] + 1.55, mb[1] + .35, PH + 21)); }
 
-    /* подсветка дежурного и выбранного района */
+    /* подсветка дежурного и выбранного района, выбранного звена */
     for (const k of ORDER) {
       const [x0, y0, x1, y1] = BOX[k], top = [Pcam(x0, y0, PH), Pcam(x1, y0, PH), Pcam(x1, y1, PH), Pcam(x0, y1, PH)];
       if (k === dutyK) {
@@ -546,25 +610,33 @@
         ctx.globalAlpha = a * .35; poly(top, null, YELLOW, Math.max(5, 3.5 * S));
         ctx.globalAlpha = a; poly(top, null, YELLOW, Math.max(1.6, 1.2 * S)); ctx.globalAlpha = 1;
       } else if (k === (zoomK || st.dist)) { ctx.globalAlpha = .4; poly(top, null, col, Math.max(5, 3.5 * S)); ctx.globalAlpha = 1; poly(top, null, '#ffffff', Math.max(1.4, 1 * S)); }
+      if (!classic(k) && (zoomK === k || !zoomK)) for (const pd of LAY[k]) {
+        const [a0, b0, a1, b1] = pd.cell, sel = zoomK === k && zoomZ === pd.z, mine = st.me && st.me.c === st.camp && st.me.d.k === k && st.me.z === pd.z;
+        poly([Pcam(a0, b0, PH), Pcam(a1, b0, PH), Pcam(a1, b1, PH), Pcam(a0, b1, PH)], sel ? rgba(col, .16) : null, mine ? YELLOW : sel ? '#ffffff' : 'rgba(255,255,255,.16)', sel || mine ? Math.max(1.4, 1 * S) : 1);
+      }
     }
 
     /* всё подвижное на земле: сортируем по глубине */
-    const L = [];
-    for (const k of ORDER) { const [fx, fy] = FIRE[k]; L.push([fx + fy, () => fire(fx, fy, k.charCodeAt(0) % 7)]); }
+    const L = [], heads = [], show = atZveno();
     hits = [];
-    const heads = [];
     for (const k of ORDER) {
-      const here = people.filter(p => p.d.k === k), show = zoomK === k, fx = Pcam(FIRE[k][0], FIRE[k][1], PH)[0];
-      SEATS[k].forEach(([gx, gy], i) => {
-        const p = here.find(x => x.place === i + 1);
-        if (!p) { if (show) L.push([gx + gy, () => ghost(gx, gy)]); return; }
-        const me = st.me === p, v = hash(p.nick);
-        L.push([gx + gy, () => {
-          const head = person(gx, gy, PH, { col, v, me, fx });
-          hits.push({ x: head[0], y: head[1] + 9 * cam.s, r: Math.max(18, 11 * cam.s), p });
-          if (show || me) heads.push({ x: head[0], y: head[1], p, me });
-        }]);
-      });
+      const here = people.filter(p => p.d.k === k);
+      for (const pd of LAY[k]) {
+        const [fx, fy] = pd.fire, sc = pd.sc, seed = (k.charCodeAt(0) + pd.z * 3) % 11;
+        if (pd.hut) { const hb = pd.hut; L.push([hb[2] + hb[3] - .4, () => hut(k, pd, col)]); }
+        L.push([fx + fy, () => fire(fx, fy, seed, sc)]);
+        const fsx = Pcam(fx, fy, PH)[0], focus = show && zoomK === k && (classic(k) || zoomZ === pd.z);
+        pd.seats.forEach(([gx, gy], i) => {
+          const p = here.find(x => x.z === pd.z && x.seat === i + 1);
+          if (!p) { if (focus) L.push([gx + gy, () => ghost(gx, gy, sc)]); return; }
+          const me = st.me === p, v = hash(p.nick);
+          L.push([gx + gy, () => {
+            const head = person(gx, gy, PH, { col, v, me, fx: fsx, sc });
+            if (focus) { hits.push({ x: head[0], y: head[1] + 9 * cam.s * sc, r: Math.max(18, 11 * cam.s * sc), p }); heads.push({ x: head[0], y: head[1], p, me }); }
+            else if (me) heads.push({ x: head[0], y: head[1], p, me });
+          }]);
+        });
+      }
     }
     for (let i = 0; i < (isP ? 2 : 3); i++) {
       const u = still ? i * 14 : t * 0.5 + i * 15.2, [gx, gy] = guardAt(u);
@@ -587,10 +659,10 @@
       }
     });
 
-    /* соседние районы гаснут, когда смотрим на один */
-    const fk = zoomK || prevK;
-    if (focusA > .01 && fk) {
-      const [x0, y0, x1, y1] = BOX[fk], pts = [];
+    /* всё вокруг выбранного района или звена гаснет */
+    const fb = focusBox();
+    if (focusA > .01 && fb) {
+      const [x0, y0, x1, y1] = fb, pts = [];
       for (const [gx, gy] of [[x0, y0], [x1, y0], [x1, y1], [x0, y1]]) { pts.push(Pcam(gx, gy, 0)); pts.push(Pcam(gx, gy, 46)); }
       const hl = hull(pts);
       ctx.beginPath(); ctx.rect(0, 0, W, H); ctx.moveTo(hl[0][0], hl[0][1]); for (let i = hl.length - 1; i > 0; i--) ctx.lineTo(hl[i][0], hl[i][1]); ctx.closePath();
@@ -602,35 +674,50 @@
     vg.addColorStop(0, 'rgba(5,8,14,0)'); vg.addColorStop(1, 'rgba(5,8,14,.8)');
     ctx.fillStyle = vg; ctx.fillRect(0, 0, W, H);
 
-    /* подписи районов: в общем виде все, при подлёте только шапка района */
+    /* подписи */
     const placed = [], fs = Math.round(Math.max(11, Math.min(13, W / 30))), ofs = Math.round(Math.max(10, Math.min(12, W / 34)));
+    const nIn = k => people.filter(q => q.d.k === k).length;
     const lab = Math.max(0, 1 - focusA * 1.6);
-    if (lab > .02) {
+    if (lab > .02) { /* весь лагерь: районы */
       ctx.globalAlpha = lab;
       for (const d of A.DIST) {
         const [x0, y0, x1, y1] = BOX[d.k], p = Pcam((x0 + x1) / 2, (y0 + y1) / 2, d.k === 'СТ' ? 30 : 26);
-        const n = people.filter(q => q.d.k === d.k).length, isDuty = d.k === dutyK;
+        const n = nIn(d.k), nz = LAY[d.k].length, isDuty = d.k === dutyK;
         let lb = null;
         for (const dy of [0, -17, 17, -34, 34]) {
-          lb = chip(p[0], p[1] + dy, A.dname(st.camp, d), { font: `600 ${ofs}px Rubik, sans-serif`, bg: 'rgba(14,18,26,.86)', border: isDuty ? YELLOW : rgba(col, .9), fg: '#fff', icon: d.k, ic: isDuty ? YELLOW : shade(col, .35), badge: `${n}/${A.MAX_SEATS}`, bfont: `700 ${ofs - 1}px Rubik, sans-serif`, bbg: isDuty ? YELLOW : col, bfg: isDuty ? '#111' : '#fff', pad: 6 });
+          lb = chip(p[0], p[1] + dy, A.dname(st.camp, d), { font: `600 ${ofs}px Rubik, sans-serif`, bg: 'rgba(14,18,26,.86)', border: isDuty ? YELLOW : rgba(col, .9), fg: '#fff', icon: d.k, ic: isDuty ? YELLOW : shade(col, .35), badge: nz > 1 ? `${n} · ${nz} зв.` : `${n}/${A.MAX_SEATS}`, bfont: `700 ${ofs - 1}px Rubik, sans-serif`, bbg: isDuty ? YELLOW : col, bfg: isDuty ? '#111' : '#fff', pad: 6 });
           if (!clash(lb.r, placed)) break;
         }
         placed.push(lb.r); lb.draw();
       }
       ctx.globalAlpha = 1;
     }
-    if (zoomK && focusA > .02) {
-      const d = A.DIST.find(x => x.k === zoomK), n = people.filter(q => q.d.k === zoomK).length, isDuty = zoomK === dutyK;
+    if (zoomK && focusA > .02) { /* шапка района или звена */
+      const d = A.DIST.find(x => x.k === zoomK), isDuty = zoomK === dutyK, nz = LAY[zoomK].length;
+      let badge;
+      if (atZveno()) { const z = classic(zoomK) ? 1 : zoomZ; badge = `звено ${z} · ${people.filter(q => q.d.k === zoomK && q.z === z).length}/${A.MAX_SEATS}`; }
+      else badge = `${nz} ${plural(nz, 'звено', 'звена', 'звеньев')} · ${nIn(zoomK)}`;
       ctx.globalAlpha = Math.min(1, focusA * 1.4);
-      const lb = chip(W / 2, W < 560 ? 96 : 52, A.dname(st.camp, d), { font: `${fs + 2}px "Russo One", sans-serif`, bg: 'rgba(14,18,26,.9)', border: isDuty ? YELLOW : rgba(col, .95), fg: '#fff', icon: zoomK, ic: isDuty ? YELLOW : shade(col, .35), badge: `звено 1 · ${n}/${A.MAX_SEATS}`, bfont: `600 ${fs - 1}px Rubik, sans-serif`, bbg: isDuty ? YELLOW : col, bfg: isDuty ? '#111' : '#fff', pad: 10 });
-      placed.push(lb.r); lb.draw(); ctx.globalAlpha = 1;
+      const lb = chip(W / 2, H - 32, A.dname(st.camp, d), { font: `${fs + 2}px "Russo One", sans-serif`, bg: 'rgba(14,18,26,.9)', border: isDuty ? YELLOW : rgba(col, .95), fg: '#fff', icon: zoomK, ic: isDuty ? YELLOW : shade(col, .35), badge, bfont: `600 ${fs - 1}px Rubik, sans-serif`, bbg: isDuty ? YELLOW : col, bfg: isDuty ? '#111' : '#fff', pad: 10 });
+      placed.push(lb.r); lb.draw();
+      if (!atZveno()) { /* район: подписи звеньев над домиками */
+        for (const pd of LAY[zoomK]) {
+          const hb = pd.hut, p = Pcam((hb[0] + hb[2]) / 2, (hb[1] + hb[3]) / 2, PH + 14 * pd.hs);
+          const n = people.filter(q => q.d.k === zoomK && q.z === pd.z).length, mine = st.me && st.me.c === st.camp && st.me.d.k === zoomK && st.me.z === pd.z;
+          for (const dy of [0, -15, 15, -30]) {
+            const zl = chip(p[0], p[1] + dy, `Звено ${pd.z} · ${n}`, { font: `600 ${ofs - 1}px Rubik, sans-serif`, bg: mine ? YELLOW : 'rgba(14,18,26,.88)', border: mine ? null : rgba(col, .8), fg: mine ? '#111' : '#fff', pad: 6 });
+            if (!clash(zl.r, placed)) { placed.push(zl.r); zl.draw(); break; }
+          }
+        }
+      }
+      ctx.globalAlpha = 1;
     }
 
     /* ники над головами: сначала свой, потом по порядку, без наложений */
     heads.sort((a, b) => (b.me - a.me) || (a.y - b.y));
     const nf = `500 ${Math.round(Math.max(11, Math.min(13, W / 32)))}px Rubik, sans-serif`;
     for (const h of heads) {
-      ctx.globalAlpha = h.me && !zoomK ? 1 : Math.min(1, focusA * 1.4);
+      ctx.globalAlpha = h.me && !show ? 1 : Math.min(1, focusA * 1.4 + (zoomK ? 0 : 1));
       const opt = { font: nf, bg: h.me ? YELLOW : 'rgba(12,15,21,.88)', border: h.me ? null : 'rgba(255,255,255,.14)', fg: h.me ? '#111' : '#fff', pad: 8 };
       let best = null;
       for (const [dx, dy] of [[0, 0], [0, -17], [0, 17], [-36, -8], [36, -8], [0, -34], [-36, 10], [36, 10], [0, 34], [0, -51], [-62, -26], [62, -26]]) {
@@ -655,18 +742,23 @@
 
   /* ---------- Камера: полёт по кривой с плавным разгоном и торможением ---------- */
   function ease(u) { return u < .5 ? 4 * u * u * u : 1 - Math.pow(-2 * u + 2, 3) / 2; }
-  function target(k) {
+  function target(k, z) {
     const ov = Math.min(W / 430, H / 285);
     if (!k) return { x: 0, y: 84, s: ov };
-    const [x0, y0, x1, y1] = BOX[k];
+    const pd = z != null && LAY[k] && !classic(k) ? podOf(k, z) : null;
+    let [x0, y0, x1, y1] = pd ? pd.cell : BOX[k];
+    if (pd) { /* звено: смотрим на круг жителей, а не на всю клетку, чтобы ники не слипались */
+      const xs0 = pd.seats.map(q => q[0]), ys0 = pd.seats.map(q => q[1]), m = .2;
+      x0 = Math.min(...xs0) - m; x1 = Math.max(...xs0) + m; y0 = Math.min(...ys0) - m; y1 = Math.max(...ys0) + m;
+    }
     const xs = [x0 - y0, x1 - y0, x1 - y1, x0 - y1].map(v => v * TX), ys = [x0 + y0, x1 + y1].map(v => v * TY);
     const w = Math.max(...xs) - Math.min(...xs), h = ys[1] - ys[0];
-    return { x: (Math.max(...xs) + Math.min(...xs)) / 2, y: (ys[0] + ys[1]) / 2 - 18, s: Math.min(W / (w + 24), H / (h + 120), ov * 3) };
+    return { x: (Math.max(...xs) + Math.min(...xs)) / 2, y: (ys[0] + ys[1]) / 2 - (pd ? 6 : 18), s: Math.min(W / (w + (pd ? 10 : 24)), H / (h + (pd ? 30 : 120)), ov * (pd ? 9 : 3)) };
   }
-  function fly(k, arc) {
-    const to = target(k);
-    if (still || !W) { cam.x = to.x; cam.y = to.y; cam.s = to.s; tw = null; focusA = k ? 1 : 0; dirty = true; return; }
-    tw = { fx: cam.x, fy: cam.y, fs: cam.s, to, t0: clock, dur: arc > .1 ? .85 : .7, arc, fa: focusA, ta: k ? 1 : 0 };
+  function fly(arc) {
+    const to = target(zoomK, zoomZ);
+    if (still || !W) { cam.x = to.x; cam.y = to.y; cam.s = to.s; tw = null; focusA = zoomK ? 1 : 0; dirty = true; return; }
+    tw = { fx: cam.x, fy: cam.y, fs: cam.s, to, t0: clock, dur: arc > .1 ? .85 : .7, arc, fa: focusA, ta: zoomK ? 1 : 0 };
     dirty = true;
   }
   function step(now) {
@@ -682,7 +774,7 @@
       cam.x = tw.fx + (tw.to.x - tw.fx) * e; cam.y = tw.fy + (tw.to.y - tw.fy) * e;
       cam.s = (tw.fs + (tw.to.s - tw.fs) * e) * lift;
       focusA = tw.fa + (tw.ta - tw.fa) * e;
-      if (u >= 1) { tw = null; if (!zoomK) prevK = null; }
+      if (u >= 1) { tw = null; if (!zoomK) { prevK = null; prevZ = null; } }
     }
     if (still && !dirty && !busy) return;
     dirty = false;
@@ -694,41 +786,53 @@
     W = Math.round(r.width); H = Math.round(r.height);
     dpr = Math.min(2, window.devicePixelRatio || 1);
     cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
-    const cs = Math.min(3.4, Math.max(1.6, dpr * Math.max(...ORDER.map(k => target(k).s))));
+    if (A) layout(A.st.camp, A.all().filter(p => p.c === A.st.camp));
+    const cs = Math.min(3.4, Math.max(1.6, dpr * Math.min(W / 430, H / 285) * 3));
     if (Math.abs(cs - CS) > .2) { CS = cs; layer.camp = null; }
-    const to = target(zoomK); cam.x = to.x; cam.y = to.y; cam.s = to.s; tw = null; focusA = zoomK ? 1 : 0; dirty = true;
+    const to = target(zoomK, zoomZ); cam.x = to.x; cam.y = to.y; cam.s = to.s; tw = null; focusA = zoomK ? 1 : 0; dirty = true;
   }
   function ui() {
     const on = !!zoomK;
     for (const id of ['all', 'prev', 'next']) { const b = document.getElementById(id); if (b) b.hidden = !on; }
     const hint = document.getElementById('hint');
-    if (hint) hint.textContent = on ? 'Нажми на жителя, чтобы открыть паспорт. Свайп листает районы' : 'Нажми на район, чтобы увидеть звено и ники';
+    if (hint) hint.textContent = !on ? 'Нажми на район, чтобы увидеть звенья и ники' : atZveno() ? 'Нажми на жителя, чтобы открыть паспорт. Свайп листает звенья' : 'Нажми на звено, чтобы увидеть его жителей';
   }
-  function setZoom(k) {
+  /* k: район, z: звено (null = весь район) */
+  function setView(k, z) {
     k = k || null;
-    if (k === zoomK) return;
+    if (k && A) layout(A.st.camp, A.all().filter(p => p.c === A.st.camp));
+    if (k && classic(k)) z = null;
+    if (k === zoomK && (z == null ? null : z) === zoomZ) return;
     const arc = zoomK && k ? .25 : .08;
-    if (zoomK) prevK = zoomK;
-    zoomK = k; ui(); fly(k, arc);
+    if (zoomK) { prevK = zoomK; prevZ = zoomZ; }
+    zoomK = k; zoomZ = k && z != null ? z : null; ui(); fly(arc);
   }
+  /* Листаем звенья по порядку через все районы; на уровне района листаем районы */
   function go(dir) {
-    const i = ORDER.indexOf(zoomK), k = ORDER[(i + dir + ORDER.length) % ORDER.length];
-    setZoom(k); A.onZone(k);
+    if (!zoomK) return;
+    if (!atZveno()) { const i = ORDER.indexOf(zoomK), k = ORDER[(i + dir + ORDER.length) % ORDER.length]; setView(k, null); A.onZone(k, 1); return; }
+    const seq = []; for (const k of ORDER) for (const pd of LAY[k]) seq.push([k, classic(k) ? null : pd.z]);
+    const i = seq.findIndex(([k, z]) => k === zoomK && z === zoomZ), [k, z] = seq[(i + dir + seq.length) % seq.length];
+    setView(k, z); A.onZone(k, z || 1);
   }
 
   let down = null, swiped = false;
   function tap(e) {
     if (swiped) { swiped = false; return; }
     const r = cv.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
-    if (zoomK) {
+    if (atZveno()) {
       let best = null, bd = 1e9;
       for (const h of hits) { const d = Math.hypot(h.x - x, h.y - y); if (d < h.r && d < bd) { bd = d; best = h; } }
       if (best) { A.onPerson(best.p); return; }
     }
-    const [gx, gy] = toGrid(x, y);
-    const k = ORDER.find(q => { const b = BOX[q]; return gx >= b[0] - .2 && gx <= b[2] + .2 && gy >= b[1] - .2 && gy <= b[3] + .2; });
-    if (k) { if (k === zoomK) return; setZoom(k); A.onZone(k); }
-    else if (zoomK) setZoom(null);
+    const [gx, gy] = toGrid(x, y), inside = (b, m) => gx >= b[0] - m && gx <= b[2] + m && gy >= b[1] - m && gy <= b[3] + m;
+    const k = ORDER.find(q => inside(BOX[q], .2));
+    if (!k) { if (atZveno() && !classic(zoomK)) setView(zoomK, null); else if (zoomK) setView(null); return; }
+    if (classic(k)) { if (k !== zoomK) { setView(k, null); A.onZone(k, 1); } return; }
+    if (k !== zoomK) { setView(k, null); A.onZone(k, 1); return; }
+    const pd = LAY[k].find(q => inside(q.cell, 0));
+    if (pd && pd.z !== zoomZ) { setView(k, pd.z); A.onZone(k, pd.z); }
+    else if (!pd && zoomZ != null) setView(k, null);
   }
 
   window.Iso = {
@@ -737,7 +841,7 @@
       cv = document.getElementById('map'); if (!cv || !cv.getContext) return;
       ctx = cv.getContext('2d');
       cv.addEventListener('click', tap);
-      /* свайп влево и вправо листает районы */
+      /* свайп влево и вправо листает звенья (или районы) */
       cv.addEventListener('pointerdown', e => { down = [e.clientX, e.clientY]; });
       cv.addEventListener('pointerup', e => {
         if (!down || !zoomK) { down = null; return; }
@@ -745,7 +849,7 @@
         if (Math.abs(dx) > 50 && Math.abs(dy) < 40) { swiped = true; go(dx < 0 ? 1 : -1); }
       });
       const bind = (id, fn) => { const b = document.getElementById(id); if (b) b.addEventListener('click', fn); };
-      bind('all', () => setZoom(null)); bind('prev', () => go(-1)); bind('next', () => go(1));
+      bind('all', () => setView(null)); bind('prev', () => go(-1)); bind('next', () => go(1));
       if (window.ResizeObserver) { const ro = new ResizeObserver(resize); ro.observe(cv); } else addEventListener('resize', resize);
       if (window.IntersectionObserver) { const io = new IntersectionObserver(es => { visible = es[0].isIntersecting; }); io.observe(cv); }
       if (document.fonts && document.fonts.load) Promise.all([document.fonts.load('14px "Russo One"'), document.fonts.load('500 12px Rubik')]).then(() => { dirty = true; }, () => {});
@@ -759,9 +863,9 @@
         if (!fade) fade = document.createElement('canvas');
         fade.width = cv.width; fade.height = cv.height; fade.getContext('2d').drawImage(cv, 0, 0); fadeT = clock;
       }
-      if (zoomK) prevK = zoomK;
-      zoomK = null; ui(); fly(null, .08);
+      if (zoomK) { prevK = zoomK; prevZ = zoomZ; }
+      zoomK = null; zoomZ = null; ui(); fly(.08);
     },
-    focus(k) { setZoom(k); }
+    focus(k, z) { setView(k, z == null ? null : z); }
   };
 })();

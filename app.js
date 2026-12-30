@@ -60,9 +60,10 @@
   const todayIdx = (new Date().getDay() + 6) % 7 + 1; /* 1 = Пн … 7 = Вс */
 
   let CAMPS = {}, PEOPLE = {}, ALL = [];
-  const st = { camp: 'N', dist: null, day: todayIdx, me: null };
+  const st = { camp: 'N', dist: null, z: 1, day: todayIdx, me: null };
   const dname = (c, d) => (c === 'P' && d.pn ? d.pn : d.n);
-  const addr = p => `${CAMPS[p.c].pre}-${p.d.k}-1-${pad(p.place)}`;
+  const addr = p => `${CAMPS[p.c].pre}-${p.d.k}-${p.z}-${pad(p.seat)}`;
+  const zvCount = (c, k) => Math.max(1, Math.ceil(ALL.filter(p => p.c === c && p.d.k === k).length / MAX_SEATS));
   const plural = (n, a, b, c) => { const m = n % 10, h = n % 100; return m === 1 && h !== 11 ? a : (m >= 2 && m <= 4 && (h < 12 || h > 14) ? b : c); };
 
   /* ---------- Загрузка жителей ---------- */
@@ -82,10 +83,14 @@
     PEOPLE = data.people || {};
     ALL = [];
     for (const c in CAMPS) for (const d of DIST) {
-      ((PEOPLE[c] || {})[d.k] || []).slice(0, MAX_SEATS).forEach((nick, i) => {
+      /* Мест в районе сколько угодно: каждые 10 ников — новое звено (11-й = звено 2, место 01) */
+      let i = 0;
+      for (let nick of ((PEOPLE[c] || {})[d.k] || [])) {
         nick = String(nick).trim();
-        if (nick) ALL.push({ nick, c, d, place: i + 1 });
-      });
+        if (!nick) continue;
+        ALL.push({ nick, c, d, place: i + 1, z: Math.floor(i / MAX_SEATS) + 1, seat: i % MAX_SEATS + 1 });
+        i++;
+      }
     }
     const w = data.week || {};
     $('sub').textContent = `Неделя ${w.n || 1} · ${w.label || ''} · найди себя по нику`.replace(' ·  ·', ' ·');
@@ -137,11 +142,21 @@
   function map() { if (window.Iso) window.Iso.update(); }
   function panel() {
     const c = CAMPS[st.camp], d = DIST.find(x => x.k === (st.dist || 'СТ'));
-    const list = ALL.filter(p => p.c === st.camp && p.d.k === d.k);
+    const nz = zvCount(st.camp, d.k), z = Math.min(Math.max(1, st.z || 1), nz);
+    const list = ALL.filter(p => p.c === st.camp && p.d.k === d.k && p.z === z);
+    const inDist = ALL.filter(p => p.c === st.camp && p.d.k === d.k).length;
     const listed = ALL.filter(p => p.c === st.camp).length;
-    let seats = '';
+    let seats = '', zv = '';
+    if (nz > 1) {
+      zv = '<div class="zvs">';
+      for (let i = 1; i <= nz; i++) {
+        const n = ALL.filter(p => p.c === st.camp && p.d.k === d.k && p.z === i).length, mine = st.me && st.me.c === st.camp && st.me.d.k === d.k && st.me.z === i;
+        zv += `<button data-z="${i}" aria-pressed="${i === z}" class="${i === z ? 'on' : ''} ${mine ? 'mine' : ''}" style="${i === z ? 'border-color:' + c.col + ';background:' + c.col + '33' : ''}">Звено ${i}<small>${n}/${MAX_SEATS}</small></button>`;
+      }
+      zv += '</div>';
+    }
     for (let i = 1; i <= MAX_SEATS; i++) {
-      const p = list.find(x => x.place === i), me = p && st.me === p;
+      const p = list.find(x => x.seat === i), me = p && st.me === p;
       seats += p ? `<div class="seat ${me ? 'me' : ''}"><i>${pad(i)}</i>${esc(p.nick)}</div>` : `<div class="seat empty"><i>${pad(i)}</i>свободно</div>`;
     }
     const day = DAYS[d.day - 1], every = ['среда', 'пятница', 'суббота'].includes(day.full) ? 'каждую' : 'каждый';
@@ -150,7 +165,8 @@
     else if (c.count > listed) note = `<p class="note">На карте пока ${listed} из ${c.count}. Остальных добавим в следующих обновлениях.</p>`;
     $('panel').innerHTML = `<h3>${esc(dname(st.camp, d))}<span class="code" style="background:${c.col}">${esc(c.pre)}-${d.k} · ${day.s}</span></h3>
       <p class="what">${esc(d.what)} · в серии ${every} ${esc(day.acc)}</p>
-      <div class="zv" style="color:${c.col}">Звено 1</div><div class="seats">${seats}</div>${note}`;
+      <p class="what">${inDist} ${plural(inDist, 'житель', 'жителя', 'жителей')} · ${nz} ${plural(nz, 'звено', 'звена', 'звеньев')}</p>${zv}
+      <div class="zv" style="color:${c.col}">Звено ${z}</div><div class="seats">${seats}</div>${note}`;
   }
   function card() {
     const p = st.me;
@@ -160,7 +176,7 @@
       <button class="x" id="close" aria-label="Закрыть карточку">×</button>
       <p class="t">Паспорт выжившего · ${esc(c.name)}</p>
       <div class="nick">${esc(p.nick)}</div>
-      <dl><dt>Адрес</dt><dd>${esc(addr(p))}</dd><dt>Район</dt><dd>${esc(dname(p.c, p.d))}, звено 1, место ${pad(p.place)}</dd><dt>Ранг</dt><dd>житель</dd></dl>
+      <dl><dt>Адрес</dt><dd>${esc(addr(p))}</dd><dt>Район</dt><dd>${esc(dname(p.c, p.d))}, звено ${p.z}, место ${pad(p.seat)}</dd><dt>Ранг</dt><dd>житель</dd></dl>
       <div class="big">${mine ? 'Сегодня твой день в серии' : 'Твой день в серии: ' + esc(day.full)}</div>
     </div>`;
     if (inTg && tg.HapticFeedback) { try { tg.HapticFeedback.notificationOccurred('success'); } catch (e) {} }
@@ -178,20 +194,21 @@
     $('hits').innerHTML = f.slice(0, 20).map(p => `<button data-h="${ALL.indexOf(p)}">${esc(p.nick)} · ${esc(addr(p))}</button>`).join('');
     if (st.me && !f.includes(st.me)) { st.me = null; card(); draw(false); }
   }
-  function pick(p) { st.me = p; st.camp = p.c; st.dist = p.d.k; window.Iso && window.Iso.focus(p.d.k); card(); draw(false); }
+  function pick(p) { st.me = p; st.camp = p.c; st.dist = p.d.k; st.z = p.z; window.Iso && window.Iso.focus(p.d.k, p.z); card(); draw(false); }
   function draw(w = true) { if (w) week(); tabs(); map(); panel(); }
 
   /* ---------- События ---------- */
   $('week').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; st.day = +b.dataset.d; week(); map(); });
-  $('tabs').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; st.camp = b.dataset.c; st.dist = null; window.Iso && window.Iso.overview(); week(); draw(false); });
+  $('tabs').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; st.camp = b.dataset.c; st.dist = null; st.z = 1; window.Iso && window.Iso.overview(); week(); draw(false); });
   /* Объёмная карта (iso.js) зовёт сюда, когда нажали на район или на жителя */
   window.Iso && window.Iso.init({
     st, DIST, MAX_SEATS, dname, dutyDist,
     camps: () => CAMPS, all: () => ALL,
-    onZone: k => { st.dist = k; panel(); },
+    onZone: (k, z) => { st.dist = k; st.z = z || 1; panel(); },
     onPerson: p => { $('q').value = p.nick; $('hits').innerHTML = ''; pick(p); }
   });
   $('hits').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; const p = ALL[+b.dataset.h]; $('q').value = p.nick; $('hits').innerHTML = ''; pick(p); });
   $('card').addEventListener('click', e => { if (e.target.id === 'close') { st.me = null; $('q').value = ''; card(); draw(false); } });
   $('q').addEventListener('input', hits);
+  $('panel').addEventListener('click', e => { const b = e.target.closest('button[data-z]'); if (!b) return; st.z = +b.dataset.z; panel(); window.Iso && window.Iso.focus(st.dist || (dutyDist(st.day) || DIST[0]).k, st.z); });
 })();

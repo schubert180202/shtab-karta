@@ -77,3 +77,7 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--hi);outline-off
 .stage .nav{position:absolute;top:50%;transform:translateY(-50%);width:44px;height:44px;border-radius:50%;border:1px solid #3a4048;background:rgba(17,19,21,.78);color:#fff;font:400 26px/1 Rubik,sans-serif;cursor:pointer;backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
 .stage .prev{left:8px}.stage .next{right:8px}
 .stage .nav[hidden],.stage .all[hidden]{display:none}
+.zvs{display:flex;gap:6px;overflow-x:auto;padding:2px 0 6px;margin:0 0 4px;scroll-snap-type:x proximity}
+.zvs button{flex:none;font:500 13px Rubik,sans-serif;color:var(--ink);background:var(--chip);border:1.5px solid transparent;border-radius:10px;padding:6px 10px;min-height:44px;cursor:pointer;line-height:1.2;scroll-snap-align:start}
+.zvs button small{display:block;font-size:11px;color:var(--mute)}
+.zvs button.mine{box-shadow:inset 0 -3px 0 var(--hi)}
